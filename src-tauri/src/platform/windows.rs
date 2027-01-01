@@ -79,12 +79,17 @@ fn launch_windows_terminal(
 	let child = Command::new(wt)
 		.arg("new-tab")
 		.arg("--title")
-		.arg(title)
+		.arg(windows_terminal_escape(title))
 		.arg(program)
-		.args(args)
+		.args(args.iter().map(|arg| windows_terminal_escape(arg)))
 		.spawn()?;
 	reap(child);
 	Ok(())
+}
+
+/// Windows Terminal reads `;` as "start another tab here", even inside a quoted argument.
+fn windows_terminal_escape(text: &str) -> String {
+	text.replace(';', r"\;")
 }
 
 /// Single quotes make PowerShell take the text literally; a quote inside is written twice.
@@ -114,6 +119,12 @@ fn launch_powershell(program: &Path, args: &[String]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn windows_terminal_arguments_cannot_start_a_new_tab() {
+		assert_eq!(windows_terminal_escape("a; calc"), r"a\; calc");
+		assert_eq!(windows_terminal_escape("nas"), "nas");
+	}
 
 	#[test]
 	fn powershell_quoting_keeps_text_literal() {

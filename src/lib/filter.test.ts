@@ -17,7 +17,14 @@ function host(name: string, overrides: Partial<Host> = {}): Host {
 		proxyJump: null,
 		identityFiles: [],
 		missingKeys: [],
-		meta: { description: null, tags: [], favourite: false, forwards: [], added: null },
+		meta: {
+			description: null,
+			tags: [],
+			favourite: false,
+			forwards: [],
+			commands: [],
+			added: null,
+		},
 		lastUsed: null,
 		useCount: 0,
 		stale: false,
@@ -31,6 +38,7 @@ const nas = host("nas", {
 		tags: ["home", "storage"],
 		favourite: true,
 		forwards: [],
+		commands: [],
 		added: null,
 	},
 });

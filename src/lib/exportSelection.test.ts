@@ -8,6 +8,7 @@ const noNotes: HostMeta = {
 	tags: [],
 	favourite: false,
 	forwards: [],
+	commands: [],
 	added: null,
 };
 

@@ -8,6 +8,7 @@
 		"allow-list-hosts",
 		"allow-host-detail",
 		"allow-connect",
+		"allow-run-command",
 		"allow-save-host",
 		"allow-delete-host",
 		"allow-set-favourite",

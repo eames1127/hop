@@ -13,6 +13,7 @@ import {
 	onHostsChanged,
 	onQuickLaunch,
 	onTunnelsChanged,
+	runCommand,
 	setFavourite,
 	startTunnel,
 	stopTunnel,
@@ -157,6 +158,21 @@ function settingsSaved(settings: Settings): void {
 async function connectTo(host: Host, forward: number | null): Promise<void> {
 	try {
 		await connect(host.name, forward);
+		await reload();
+	}
+	catch (error) {
+		showToast(errorMessage(error));
+	}
+}
+
+async function run(host: Host, index: number): Promise<void> {
+	const saved = host.meta.commands[index];
+	if (!saved) {
+		return;
+	}
+
+	try {
+		await runCommand(host.name, index, saved);
 		await reload();
 	}
 	catch (error) {
@@ -435,6 +451,7 @@ onUnmounted(() => {
 					@focus="focusIndex = index"
 					@connect="connectTo(host, $event)"
 					@tunnel="toggleTunnel(host, $event)"
+					@run="run(host, $event)"
 					@favourite="toggleFavourite(host, $event)"
 				/>
 			</div>
@@ -463,6 +480,7 @@ onUnmounted(() => {
 			@delete="remove(selected)"
 			@connect="connectTo(selected, $event)"
 			@tunnel="toggleTunnel(selected, $event)"
+			@run="run(selected, $event)"
 		/>
 
 		<AddHostForm

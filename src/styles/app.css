@@ -593,6 +593,12 @@ code {
 	gap: 6px;
 }
 
+.command-text {
+	display: block;
+	min-width: 0;
+	white-space: pre-wrap;
+}
+
 .history-chart {
 	margin: 0;
 }

@@ -5,7 +5,9 @@ import { errorMessage, saveHost } from "../api";
 import { forwardName } from "../tunnels";
 import type { Host, HostInput, HostList } from "../types";
 import {
+	formatCommands,
 	formatForwards,
+	parseCommands,
 	parseForwards,
 	parseTags,
 	validateForm,
@@ -33,6 +35,7 @@ const form = reactive<HostForm>({
 	tags: props.host?.meta.tags.join(", ") ?? "",
 	favourite: props.host?.meta.favourite ?? false,
 	forwards: formatForwards(props.host?.meta.forwards ?? []),
+	commands: formatCommands(props.host?.meta.commands ?? []),
 });
 
 // Kept apart from the text box so editing a line does not lose its tick.
@@ -68,6 +71,7 @@ function toInput(): HostInput {
 			tags: parseTags(form.tags),
 			favourite: form.favourite,
 			forwards: withAutoStart(parsedForwards.value, autoStartPorts.value),
+			commands: parseCommands(form.commands) ?? [],
 			added: props.host?.meta.added ?? null,
 		},
 	};
@@ -226,6 +230,20 @@ async function submit(): Promise<void> {
 							(localhost:{{ forward.localPort }})</span>
 					</label>
 				</fieldset>
+				<label class="field field--wide">
+					<span>Saved commands, one per line</span>
+					<textarea
+						v-model="form.commands"
+						rows="3"
+						placeholder="Disk space | df -h"
+						spellcheck="false"
+					/>
+					<small class="muted">Runs on the host, then leaves you in a shell there.</small>
+					<small
+						v-if="shownErrors.commands"
+						class="error-text"
+					>{{ shownErrors.commands }}</small>
+				</label>
 				<label class="checkbox field--wide">
 					<input
 						v-model="form.favourite"
