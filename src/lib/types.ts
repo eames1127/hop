@@ -9,11 +9,17 @@ export interface Forward {
 	autoStart: boolean;
 }
 
+export interface SavedCommand {
+	label: string;
+	command: string;
+}
+
 export interface HostMeta {
 	description: string | null;
 	tags: string[];
 	favourite: boolean;
 	forwards: Forward[];
+	commands: SavedCommand[];
 	added: string | null;
 }
 
@@ -137,12 +143,25 @@ export interface NewImportHost {
 	keyMissing: boolean;
 }
 
+export interface CommandChoice {
+	host: string;
+	// Position in the notes file's list for that host.
+	index: number;
+}
+
+export interface ImportCommand extends CommandChoice {
+	label: string;
+	command: string;
+}
+
 export interface NotesImportPreview {
 	fileName: string;
 	matched: string[];
 	new: NewImportHost[];
 	// Named by a block Hop does not edit, so they are skipped.
 	conflicting: string[];
+	// Commands the hosts do not have yet; each needs approving.
+	commands: ImportCommand[];
 }
 
 export interface KeyInfo {

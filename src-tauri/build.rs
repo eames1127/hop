@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
 	"list_hosts",
 	"host_detail",
 	"connect",
+	"run_command",
 	"save_host",
 	"delete_host",
 	"set_favourite",

@@ -20,6 +20,7 @@ const emit = defineEmits<{
 	delete: [];
 	connect: [forward: number | null];
 	tunnel: [forward: number];
+	run: [command: number];
 	check: [];
 }>();
 
@@ -229,6 +230,27 @@ watch(
 			<p class="muted small">
 				Click a forward to run it in the background; click again to stop it.
 			</p>
+		</section>
+
+		<section
+			v-if="host.editable && host.meta.commands.length > 0"
+			class="detail__section"
+		>
+			<h3>Saved commands</h3>
+			<ul class="plain-list">
+				<li
+					v-for="(saved, index) in host.meta.commands"
+					:key="index"
+				>
+					<button
+						class="button button--small"
+						@click="emit('run', index)"
+					>
+						{{ saved.label }}
+					</button>
+					<code class="command-text">{{ saved.command }}</code>
+				</li>
+			</ul>
 		</section>
 
 		<section

@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
 	connect: [forward: number | null];
 	tunnel: [forward: number];
+	run: [command: number];
 	select: [];
 	favourite: [value: boolean];
 }>();
@@ -181,6 +182,21 @@ const sourceName = computed(() => props.host.source.split(/[\\/]/).pop() ?? prop
 				@click.stop="emit('tunnel', index)"
 			>
 				{{ forwardName(forward) }}
+			</button>
+		</div>
+
+		<div
+			v-if="host.editable && host.meta.commands.length > 0"
+			class="host-card__forwards"
+		>
+			<button
+				v-for="(saved, index) in host.meta.commands"
+				:key="index"
+				class="button button--small"
+				:title="saved.command"
+				@click.stop="emit('run', index)"
+			>
+				{{ saved.label }}
 			</button>
 		</div>
 	</article>

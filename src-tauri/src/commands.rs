@@ -12,8 +12,8 @@ use std::time::Duration;
 use chrono::{Local, Utc};
 use serde::{Deserialize, Serialize};
 use sshconf::{
-	is_valid_host_name, ConfigSet, Document, ExportSelection, Forward, HostInput, ImportPreview,
-	ListMode, NotesFile, ResolvedHost, MAX_NOTES_FILE_BYTES,
+	is_valid_host_name, CommandChoice, ConfigSet, Document, ExportSelection, Forward, HostInput,
+	ImportPreview, ListMode, NotesFile, ResolvedHost, SavedCommand, MAX_NOTES_FILE_BYTES,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -23,6 +23,7 @@ use crate::history::{History, HistoryEntry};
 use crate::hosts::{self, build_views, HostView};
 use crate::keys::{self, AuthoriseResult, KeyFile, KeyInfo, PublicKey};
 use crate::platform::{self, TerminalChoice};
+use crate::saved_commands;
 use crate::settings::Settings;
 use crate::status::{self, HostStatus};
 use crate::tray;
@@ -260,8 +261,18 @@ pub fn connect_host(
 	}
 	args.push(name.to_string());
 
+	open_session(app, state, name, &args)
+}
+
+/// Runs `ssh` with `args` in a terminal and records the connection.
+fn open_session(
+	app: &AppHandle,
+	state: &AppState,
+	name: &str,
+	args: &[String],
+) -> Result<i64, String> {
 	let terminal = state.settings()?.terminal.clone();
-	platform::launch_terminal(&terminal, name, &platform::ssh_program(), &args)
+	platform::launch_terminal(&terminal, name, &platform::ssh_program(), args)
 		.map_err(|error| format!("Could not open the terminal: {error}"))?;
 
 	let started_at = now();
@@ -275,6 +286,33 @@ pub fn connect_host(
 	}
 	hosts_changed(app);
 	Ok(started_at)
+}
+
+/// Runs one of a host's saved commands. The text comes from the config; `expected` is what the
+/// page showed, so a config edited since then cannot run something the user did not click.
+#[tauri::command]
+pub fn run_command(
+	app: AppHandle,
+	state: State<'_, AppState>,
+	name: String,
+	command: usize,
+	expected: SavedCommand,
+) -> Result<i64, String> {
+	let set = state.load_config()?;
+	require_configured(&set, &name)?;
+	let saved = set
+		.files
+		.iter()
+		.find_map(|file| file.doc.find_host(&name))
+		.and_then(|block| block.meta.commands.get(command))
+		.filter(|saved| **saved == expected)
+		.ok_or_else(|| {
+			hosts_changed(&app);
+			"That command has changed in your config, so nothing was run".to_string()
+		})?;
+
+	let args = saved_commands::ssh_args(&name, &saved.command);
+	open_session(&app, &state, &name, &args)
 }
 
 /// Tells the window and the tray that hosts or history changed.
@@ -749,8 +787,9 @@ pub fn apply_notes_import(
 	state: State<'_, AppState>,
 	mode: ListMode,
 	add_new: bool,
+	commands: Vec<CommandChoice>,
 ) -> Result<HostList, String> {
-	let notes = pending_import(&state)?
+	let mut notes = pending_import(&state)?
 		.take()
 		.ok_or_else(|| "Choose a notes file to import first".to_string())?;
 	{
@@ -759,6 +798,7 @@ pub fn apply_notes_import(
 			.lock()
 			.map_err(|_| "Saving is unavailable after an earlier error".to_string())?;
 		let set = state.load_config()?;
+		sshconf::keep_approved_commands(&set, &mut notes, &commands);
 		let today = Local::now().format("%Y-%m-%d").to_string();
 		let changed = sshconf::apply_import(&set, &notes, mode, add_new, &today)
 			.map_err(|error| error.to_string())?;

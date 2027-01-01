@@ -13,11 +13,13 @@ use serde::{Deserialize, Serialize};
 use crate::document::Document;
 use crate::edit::{EditError, HostInput};
 use crate::load::ConfigSet;
-use crate::meta::{single_line, Forward, HostMeta};
+use crate::meta::{single_line, Forward, HostMeta, SavedCommand};
 use crate::name::is_valid_host_name;
 
 /// The version written when the file holds connection details.
 pub const NOTES_VERSION: u32 = 2;
+/// Written only when the file holds saved commands, which older Hops refuse.
+const COMMANDS_VERSION: u32 = 3;
 /// Notes only. Still written when connection details are left out, so older Hops can read it.
 const NOTES_ONLY_VERSION: u32 = 1;
 /// Larger files are refused before parsing; a real notes file is a few kilobytes.
@@ -28,6 +30,7 @@ const MAX_DESCRIPTION_CHARS: usize = 500;
 const MAX_TAGS: usize = 32;
 const MAX_TAG_CHARS: usize = 64;
 const MAX_FORWARDS: usize = 32;
+const MAX_COMMANDS: usize = 32;
 const MAX_LABEL_CHARS: usize = 100;
 const MAX_ADDED_CHARS: usize = 32;
 const MAX_CONNECTION_VALUE_CHARS: usize = 255;
@@ -47,6 +50,9 @@ pub struct NoteEntry {
 	pub tags: Vec<String>,
 	pub favourite: bool,
 	pub forwards: Vec<ForwardEntry>,
+	/// Left out when empty, so files without commands still import into older versions.
+	#[serde(skip_serializing_if = "Vec::is_empty")]
+	pub commands: Vec<SavedCommand>,
 	pub added: Option<String>,
 	/// Left out of notes-only files, so they stay readable by version 1 Hops.
 	#[serde(skip_serializing_if = "Option::is_none")]
@@ -172,6 +178,25 @@ pub struct ImportPreview {
 	pub new: Vec<NewHost>,
 	/// Named by a block Hop does not edit, such as `Host web1 web2`, so they are skipped.
 	pub conflicting: Vec<String>,
+	/// Commands the hosts do not have yet. None is imported unless the user ticks it.
+	pub commands: Vec<ImportCommand>,
+}
+
+/// Points at one command in the notes file, so the page can approve it without sending its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CommandChoice {
+	pub host: String,
+	pub index: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportCommand {
+	#[serde(flatten)]
+	pub choice: CommandChoice,
+	pub label: String,
+	pub command: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -203,6 +228,7 @@ impl From<&HostMeta> for NoteEntry {
 			tags: meta.tags.clone(),
 			favourite: meta.favourite,
 			forwards: meta.forwards.iter().map(ForwardEntry::from).collect(),
+			commands: meta.commands.clone(),
 			added: meta.added.clone(),
 			connection: None,
 		}
@@ -233,15 +259,22 @@ pub fn export_notes(set: &ConfigSet, include_connection: bool) -> NotesFile {
 		}
 	}
 
-	let has_connection = hosts.values().any(|entry| entry.connection.is_some());
 	NotesFile {
-		version: if has_connection {
-			NOTES_VERSION
-		}
-		else {
-			NOTES_ONLY_VERSION
-		},
+		version: version_for(&hosts),
 		hosts,
+	}
+}
+
+/// The oldest version that can hold these entries.
+fn version_for(hosts: &BTreeMap<String, NoteEntry>) -> u32 {
+	if hosts.values().any(|entry| !entry.commands.is_empty()) {
+		COMMANDS_VERSION
+	}
+	else if hosts.values().any(|entry| entry.connection.is_some()) {
+		NOTES_VERSION
+	}
+	else {
+		NOTES_ONLY_VERSION
 	}
 }
 
@@ -278,9 +311,7 @@ pub fn export_selected(
 	let mut file = export_notes(set, include_connection);
 	file.hosts
 		.retain(|alias, entry| selection.includes(alias, entry));
-	if file.hosts.values().all(|entry| entry.connection.is_none()) {
-		file.version = NOTES_ONLY_VERSION;
-	}
+	file.version = version_for(&file.hosts);
 
 	file
 }
@@ -305,7 +336,8 @@ pub fn parse_notes(text: &str) -> Result<NotesFile, NotesError> {
 		.get("version")
 		.and_then(serde_json::Value::as_u64)
 		.ok_or_else(|| NotesError::Malformed("missing version".to_string()))?;
-	if version != u64::from(NOTES_VERSION) && version != u64::from(NOTES_ONLY_VERSION) {
+	let known = [NOTES_ONLY_VERSION, NOTES_VERSION, COMMANDS_VERSION];
+	if !known.iter().any(|known| u64::from(*known) == version) {
 		return Err(NotesError::UnsupportedVersion(version));
 	}
 
@@ -383,6 +415,24 @@ fn clean_entry(alias: &str, entry: NoteEntry) -> Result<NoteEntry, NotesError> {
 		forwards.push(ForwardEntry::from(&forward));
 	}
 
+	if entry.commands.len() > MAX_COMMANDS {
+		return Err(invalid("saved commands"));
+	}
+
+	let mut commands = Vec::new();
+	for saved in entry.commands {
+		let saved = SavedCommand {
+			label: saved.label.trim().to_string(),
+			command: saved.command.trim().to_string(),
+		};
+		// Refused rather than cleaned: a command must run exactly as the user was shown it.
+		if !saved.is_valid() {
+			return Err(invalid("saved command"));
+		}
+
+		commands.push(saved);
+	}
+
 	let connection = match entry.connection {
 		Some(connection) => clean_connection(alias, connection)?,
 		None => None,
@@ -393,6 +443,7 @@ fn clean_entry(alias: &str, entry: NoteEntry) -> Result<NoteEntry, NotesError> {
 		tags,
 		favourite: entry.favourite,
 		forwards,
+		commands,
 		added,
 		connection,
 	})
@@ -470,6 +521,25 @@ fn clean_optional(value: Option<String>, max_chars: usize) -> Result<Option<Stri
 pub fn preview_import(set: &ConfigSet, file: &NotesFile) -> ImportPreview {
 	let mut preview = ImportPreview::default();
 	for (alias, entry) in &file.hosts {
+		if set.file_for_host(alias).is_some() || !set.mentions_host(alias) {
+			let current = current_commands(set, alias);
+			preview.commands.extend(
+				entry
+					.commands
+					.iter()
+					.enumerate()
+					.filter(|(_, saved)| !current.contains(saved))
+					.map(|(index, saved)| ImportCommand {
+						choice: CommandChoice {
+							host: alias.clone(),
+							index,
+						},
+						label: saved.label.clone(),
+						command: saved.command.clone(),
+					}),
+			);
+		}
+
 		if set.file_for_host(alias).is_some() {
 			preview.matched.push(alias.clone());
 		}
@@ -488,6 +558,31 @@ pub fn preview_import(set: &ConfigSet, file: &NotesFile) -> ImportPreview {
 	}
 
 	preview
+}
+
+fn current_commands<'a>(set: &'a ConfigSet, alias: &str) -> &'a [SavedCommand] {
+	set.files
+		.iter()
+		.find_map(|file| file.doc.find_host(alias))
+		.map(|block| block.meta.commands.as_slice())
+		.unwrap_or_default()
+}
+
+/// Drops every command the user has not approved, keeping those the host already has. Call this
+/// before `apply_import`.
+pub fn keep_approved_commands(set: &ConfigSet, file: &mut NotesFile, approved: &[CommandChoice]) {
+	for (alias, entry) in &mut file.hosts {
+		let current = current_commands(set, alias);
+		let mut index = 0;
+		entry.commands.retain(|saved| {
+			let choice = CommandChoice {
+				host: alias.clone(),
+				index,
+			};
+			index += 1;
+			current.contains(saved) || approved.contains(&choice)
+		});
+	}
 }
 
 /// The notes a host ends up with. A description or favourite in the file wins, and an existing
@@ -513,6 +608,13 @@ pub fn merge_meta(current: &HostMeta, incoming: &NoteEntry, mode: ListMode) -> H
 		),
 	};
 
+	// A file with no commands may come from a Hop that had none, so it never clears them.
+	let commands = match mode {
+		ListMode::Overwrite if !incoming.commands.is_empty() => incoming.commands.clone(),
+		ListMode::Overwrite => current.commands.clone(),
+		ListMode::Merge => merge_lists(&current.commands, &incoming.commands),
+	};
+
 	HostMeta {
 		description: incoming
 			.description
@@ -521,6 +623,7 @@ pub fn merge_meta(current: &HostMeta, incoming: &NoteEntry, mode: ListMode) -> H
 		tags,
 		favourite: incoming.favourite,
 		forwards,
+		commands,
 		added: current.added.clone().or_else(|| incoming.added.clone()),
 	}
 }
@@ -720,8 +823,8 @@ mod tests {
 	#[test]
 	fn refuses_wrong_version_and_unknown_fields() {
 		assert_eq!(
-			parse_notes(r#"{"version":3,"hosts":{}}"#),
-			Err(NotesError::UnsupportedVersion(3))
+			parse_notes(r#"{"version":4,"hosts":{}}"#),
+			Err(NotesError::UnsupportedVersion(4))
 		);
 		assert!(parse_notes(r#"{"version":1,"hosts":{}}"#).is_ok());
 		assert!(parse_notes(r#"{"version":2,"hosts":{}}"#).is_ok());
@@ -940,6 +1043,63 @@ mod tests {
 			.to_text()
 			.contains("Host web1 web2\n\t# desc: shared\n"));
 		assert!(!main.to_text().contains("other.example"));
+	}
+
+	#[test]
+	fn files_with_commands_use_a_new_version() {
+		let set = set_of(&["Host nas\n\t# cmd: Disk | df -h\n"]);
+		let file = export_notes(&set, false);
+		assert_eq!(file.version, 3);
+		assert_eq!(parse_notes(&to_json(&file)).unwrap(), file);
+	}
+
+	#[test]
+	fn refuses_imported_commands_that_ssh_would_read_as_options() {
+		let text = r#"{"version":3,"hosts":{"nas":{"commands":
+			[{"label":"x","command":"-oProxyCommand=calc"}]}}}"#;
+		assert!(matches!(
+			parse_notes(text),
+			Err(NotesError::InvalidField { .. })
+		));
+	}
+
+	#[test]
+	fn imports_only_approved_commands() {
+		let set = set_of(&["Host nas\n\t# cmd: Disk | df -h\n"]);
+		let text = r#"{"version":3,"hosts":{"nas":{"commands":[
+			{"label":"Disk","command":"df -h"},
+			{"label":"Bad","command":"rm -rf /"},
+			{"label":"Logs","command":"tail log"}]},
+			"new":{"commands":[{"label":"Up","command":"uptime"}]}}}"#;
+		let mut notes = parse_notes(text).unwrap();
+		let offered: Vec<_> = preview_import(&set, &notes)
+			.commands
+			.into_iter()
+			.map(|offer| offer.label)
+			.collect();
+		assert_eq!(offered, vec!["Bad", "Logs", "Up"]);
+
+		let approved = vec![CommandChoice {
+			host: "nas".to_string(),
+			index: 2,
+		}];
+		keep_approved_commands(&set, &mut notes, &approved);
+		for mode in [ListMode::Merge, ListMode::Overwrite] {
+			let changed = apply_import(&set, &notes, mode, true, TODAY).unwrap();
+			let text = changed[0].1.to_text();
+			assert!(text.contains("# cmd: Disk | df -h"), "{text}");
+			assert!(text.contains("# cmd: Logs | tail log"), "{text}");
+			assert!(!text.contains("rm -rf"), "{text}");
+			assert!(!text.contains("uptime"), "{text}");
+		}
+	}
+
+	#[test]
+	fn a_file_without_commands_never_clears_them() {
+		let set = set_of(&["Host nas\n\t# cmd: Disk | df -h\n"]);
+		let notes = parse_notes(r#"{"version":1,"hosts":{"nas":{"tags":["home"]}}}"#).unwrap();
+		let changed = apply_import(&set, &notes, ListMode::Overwrite, false, TODAY).unwrap();
+		assert!(changed[0].1.to_text().contains("# cmd: Disk | df -h"));
 	}
 
 	#[test]

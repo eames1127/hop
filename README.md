@@ -16,6 +16,9 @@ click. It runs on Windows and Kubuntu (KDE Plasma), has no server, and keeps you
 - Online checks, plus stale and missing-key flags, gathered in a **Needs attention** list.
 - A details panel showing what OpenSSH really uses (`ssh -G`) and a 30-day connection chart.
 - Port forward shortcuts saved per host.
+- Saved commands per host, such as "Disk space" or "Logs". A click runs the command in your
+  terminal and then leaves you in a shell on that host. The host needs a Unix-like shell with
+  `base64`.
 - A tray menu with favourites and recent hosts, and a quick-launch shortcut.
 - SSH keys in settings: list your public keys with their fingerprints, make a new key with
   `ssh-keygen`, and add another computer's public key to the `authorized_keys` of chosen hosts.
@@ -28,7 +31,7 @@ click. It runs on Windows and Kubuntu (KDE Plasma), has no server, and keeps you
 
 ## How Hop stores its notes
 
-Descriptions, tags, favourites and forwards live as comments inside each host block, so they
+Descriptions, tags, favourites, forwards and saved commands live as comments inside each host block, so they
 travel with your config and stay readable by hand:
 
 ```
@@ -37,6 +40,7 @@ Host nas
 	# tags: home, storage
 	# fav: true
 	# forward: 5001:localhost:5001 Admin UI
+	# cmd: Disk space | df -h
 	# added: 2025-03-14
 	HostName 192.0.2.20
 	User alex
@@ -67,8 +71,9 @@ What Hop keeps on your computer:
 Hop lists your public keys but never reads, copies or moves a private key.
 
 An exported notes file can contain hostnames, addresses, usernames, ports, jump hosts and key
-file paths, unless you leave the connection details out when exporting. Treat it as personal
-data: don't share it or commit it anywhere public.
+file paths, unless you leave the connection details out when exporting. It always includes your
+saved commands, so keep passwords and tokens out of them. An import only adds the commands you
+tick. Treat the file as personal data: don't share it or commit it anywhere public.
 
 Uninstalling Hop doesn't remove its data folder (`%APPDATA%\dev.eames.hop` or
 `~/.local/share/dev.eames.hop`) or the backups next to your SSH config (usually
