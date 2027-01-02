@@ -14,6 +14,8 @@ click. It runs on Windows and Kubuntu (KDE Plasma), has no server, and keeps you
   (`config.hop-backup-<timestamp>`, last 10 kept), writes to a temporary file and swaps it in,
   and only ever rewrites the block you changed.
 - Online checks, plus stale and missing-key flags, gathered in a **Needs attention** list.
+- **Why won't it connect?** checks a host step by step (settings, key file, name, port, then a
+  test sign-in) and says what to try.
 - A details panel showing what OpenSSH really uses (`ssh -G`) and a 30-day connection chart.
 - Port forward shortcuts saved per host.
 - Saved commands per host, such as "Disk space" or "Logs". A click runs the command in your
@@ -56,8 +58,10 @@ Connection history (host name and time only) is kept in a small SQLite file in H
 
 Hop has no server, no accounts, no telemetry and no analytics, and sends nothing anywhere. Its
 only network activity is a plain TCP connect to hosts in your own config for online checks (which
-can be turned off in settings), plus `ssh` itself when you connect, start a tunnel or add a key to
-a host.
+can be turned off in settings), plus `ssh` itself when you connect, start a tunnel, add a key to
+a host or ask why one won't connect. That last one signs in, runs `exit` and leaves; it never
+asks for a password, changes your config or saves a host key. A jump host is reached with your
+own settings for it, so those still apply.
 
 What Hop keeps on your computer:
 
