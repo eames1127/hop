@@ -67,27 +67,39 @@ pub fn check(ssh: &Path, name: &str) -> HostStatus {
 		return status(Reachability::Unknown, format!("Reached through {jump}"));
 	}
 
-	let addresses = match (resolved.host_name.as_str(), resolved.port).to_socket_addrs() {
-		Ok(addresses) => addresses,
-		Err(error) => return status(Reachability::Offline, format!("Address not found: {error}")),
-	};
+	match probe(&resolved.host_name, resolved.port) {
+		Ok(latency_ms) => HostStatus {
+			name: name.to_string(),
+			state: Reachability::Online,
+			detail: None,
+			latency_ms: Some(latency_ms),
+		},
+		Err(ProbeError::Lookup(error)) => {
+			status(Reachability::Offline, format!("Address not found: {error}"))
+		}
+		Err(ProbeError::Connect(error)) => status(Reachability::Offline, error),
+	}
+}
+
+pub enum ProbeError {
+	Lookup(String),
+	Connect(String),
+}
+
+/// Tries a TCP connection to each address in turn and returns how long the first answer took.
+pub fn probe(host: &str, port: u16) -> Result<u64, ProbeError> {
+	let addresses = (host, port)
+		.to_socket_addrs()
+		.map_err(|error| ProbeError::Lookup(error.to_string()))?;
 
 	let mut last_error = "No address to try".to_string();
 	for address in addresses {
 		let started = Instant::now();
 		match TcpStream::connect_timeout(&address, TIMEOUT) {
-			Ok(_) => {
-				let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-				return HostStatus {
-					name: name.to_string(),
-					state: Reachability::Online,
-					detail: None,
-					latency_ms: Some(elapsed),
-				};
-			}
+			Ok(_) => return Ok(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)),
 			Err(error) => last_error = error.to_string(),
 		}
 	}
 
-	status(Reachability::Offline, last_error)
+	Err(ProbeError::Connect(last_error))
 }

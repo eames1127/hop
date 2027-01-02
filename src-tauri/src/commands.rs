@@ -19,6 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 
+use crate::doctor::{self, Diagnosis};
 use crate::history::{History, HistoryEntry};
 use crate::hosts::{self, build_views, HostView};
 use crate::keys::{self, AuthoriseResult, KeyFile, KeyInfo, PublicKey};
@@ -441,6 +442,31 @@ pub async fn check_status(
 	})
 	.await
 	.map_err(|error| format!("The status check stopped unexpectedly: {error}"))
+}
+
+/// Finds out why a configured host will not connect. It makes one test sign-in.
+#[tauri::command]
+pub async fn diagnose_host(state: State<'_, AppState>, name: String) -> Result<Diagnosis, String> {
+	let set = state.load_config()?;
+	require_configured(&set, &name)?;
+	let identity_files: Vec<String> = set
+		.files
+		.iter()
+		.find_map(|file| file.doc.find_host(&name))
+		.map(|block| {
+			block
+				.options_named("identityfile")
+				.map(|path| path.trim_matches('"').to_string())
+				.collect()
+		})
+		.unwrap_or_default();
+
+	tauri::async_runtime::spawn_blocking(move || {
+		let missing = hosts::missing_keys(&identity_files);
+		doctor::diagnose(&platform::ssh_program(), &name, &missing)
+	})
+	.await
+	.map_err(|error| format!("The diagnosis stopped unexpectedly: {error}"))
 }
 
 #[tauri::command]
