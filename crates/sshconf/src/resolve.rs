@@ -14,6 +14,7 @@ pub struct ResolvedHost {
 	pub user: Option<String>,
 	pub port: u16,
 	pub proxy_jump: Option<String>,
+	pub uses_proxy_command: bool,
 	pub identity_files: Vec<String>,
 }
 
@@ -81,6 +82,7 @@ pub fn parse_ssh_g(output: &str) -> ResolvedHost {
 			"user" => host.user = Some(value.to_string()),
 			"port" => host.port = value.parse().unwrap_or(22),
 			"proxyjump" if value != "none" => host.proxy_jump = Some(value.to_string()),
+			"proxycommand" => host.uses_proxy_command = value != "none",
 			"identityfile" => host.identity_files.push(value.to_string()),
 			_ => {}
 		}

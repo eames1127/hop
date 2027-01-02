@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
 	"delete_host",
 	"set_favourite",
 	"check_status",
+	"diagnose_host",
 	"get_history",
 	"clear_history",
 	"get_settings",

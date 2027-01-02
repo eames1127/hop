@@ -13,6 +13,7 @@
 		"allow-delete-host",
 		"allow-set-favourite",
 		"allow-check-status",
+		"allow-diagnose-host",
 		"allow-get-history",
 		"allow-clear-history",
 		"allow-get-settings",
