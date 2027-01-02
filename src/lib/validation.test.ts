@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { dailyCounts, relativeTime } from "./time";
 import {
+	formatCommands,
 	formatForwards,
+	parseCommands,
 	isValidHostName,
 	parseForwards,
 	parseTags,
@@ -22,6 +24,7 @@ const blank: HostForm = {
 	tags: "",
 	favourite: false,
 	forwards: "",
+	commands: "",
 };
 
 describe("host names", () => {
@@ -58,6 +61,29 @@ describe("validateForm", () => {
 
 	it("refuses line breaks that could add config options", () => {
 		expect(validateForm({ ...blank, user: "me\nProxyCommand x" }).user).toBeDefined();
+	});
+});
+
+describe("saved commands", () => {
+	it("splits on the first pipe and round-trips", () => {
+		const text = "Errors | journalctl -p err | tail";
+		const commands = parseCommands(text);
+		expect(commands).toEqual([{ label: "Errors", command: "journalctl -p err | tail" }]);
+		expect(formatCommands(commands ?? [])).toBe(text);
+	});
+
+	it("refuses lines that cannot be saved", () => {
+		const bad = [
+			"df -h",
+			"| df -h",
+			"Disk |",
+			"Option | -oProxyCommand=calc",
+			"Hidden | echo \u202eolleh",
+			`Long | ${"x".repeat(1001)}`,
+		];
+		for (const line of bad) {
+			expect(parseCommands(line), line).toBeNull();
+		}
 	});
 });
 

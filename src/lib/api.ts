@@ -4,6 +4,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
 	AuthoriseResult,
+	CommandChoice,
+	Diagnosis,
 	ExportSelection,
 	HistoryEntry,
 	HostDetail,
@@ -14,6 +16,7 @@ import type {
 	KeyInfo,
 	ListMode,
 	NotesImportPreview,
+	SavedCommand,
 	Settings,
 	SettingsView,
 	TunnelView,
@@ -31,6 +34,11 @@ export function connect(name: string, forward: number | null = null): Promise<nu
 	return invoke("connect", { name, forward });
 }
 
+// `expected` lets Rust refuse if the config has changed since the page read it.
+export function runCommand(name: string, command: number, expected: SavedCommand): Promise<number> {
+	return invoke("run_command", { name, command, expected });
+}
+
 export function saveHost(original: string | null, input: HostInput): Promise<HostList> {
 	return invoke("save_host", { request: { original, input } });
 }
@@ -45,6 +53,10 @@ export function setFavourite(name: string, favourite: boolean): Promise<HostList
 
 export function checkStatus(names: string[]): Promise<HostStatus[]> {
 	return invoke("check_status", { names });
+}
+
+export function diagnoseHost(name: string): Promise<Diagnosis> {
+	return invoke("diagnose_host", { name });
 }
 
 export function getHistory(name: string | null, days: number): Promise<HistoryEntry[]> {
@@ -92,8 +104,12 @@ export function previewNotesImport(): Promise<NotesImportPreview | null> {
 	return invoke("preview_notes_import");
 }
 
-export function applyNotesImport(mode: ListMode, addNew: boolean): Promise<HostList> {
-	return invoke("apply_notes_import", { mode, addNew });
+export function applyNotesImport(
+	mode: ListMode,
+	addNew: boolean,
+	commands: CommandChoice[],
+): Promise<HostList> {
+	return invoke("apply_notes_import", { mode, addNew, commands });
 }
 
 export function cancelNotesImport(): Promise<void> {

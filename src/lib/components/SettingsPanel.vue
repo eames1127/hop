@@ -34,6 +34,8 @@ const failure = ref<string | null>(null);
 const busy = ref(false);
 const notesMessage = ref<string | null>(null);
 const importPreview = ref<NotesImportPreview | null>(null);
+// Positions in the preview's command list that the user has ticked.
+const approved = ref<number[]>([]);
 const listMode = ref<ListMode>("merge");
 const addNew = ref(true);
 const includeConnection = ref(true);
@@ -55,6 +57,8 @@ const exportCount = computed(() => selectionCount(
 	includeConnection.value,
 ));
 const importAdds = computed(() => (addNew.value ? importPreview.value?.new.length ?? 0 : 0));
+const offeredCommands = computed(() => (importPreview.value?.commands ?? [])
+	.filter((offer) => addNew.value || importPreview.value?.matched.includes(offer.host)));
 const missingKeyCount = computed(() => importPreview.value?.new
 	.filter((host) => host.keyMissing).length ?? 0);
 
@@ -136,6 +140,7 @@ function exportChosen(): Promise<void> {
 function chooseImport(): Promise<void> {
 	return runNotes(async () => {
 		addNew.value = true;
+		approved.value = [];
 		importPreview.value = await previewNotesImport();
 	});
 }
@@ -148,7 +153,10 @@ function confirmImport(): Promise<void> {
 
 	const added = importAdds.value;
 	return runNotes(async () => {
-		hosts.value = (await applyNotesImport(listMode.value, addNew.value)).hosts;
+		const commands = approved.value
+			.map((position) => preview.commands[position])
+			.map(({ host, index }) => ({ host, index }));
+		hosts.value = (await applyNotesImport(listMode.value, addNew.value, commands)).hosts;
 		importPreview.value = null;
 		const parts = [`updated ${plural(preview.matched.length, "host")}`];
 		if (added > 0) {
@@ -269,9 +277,9 @@ async function closeImport(): Promise<void> {
 				<section class="detail__section">
 					<h3>Notes</h3>
 					<p class="muted small">
-						Copy hosts with their descriptions, tags, favourites and port forwards to
-						another computer. Key file paths can be included, but keys themselves never
-						are: each computer keeps its own.
+						Copy hosts with their descriptions, tags, favourites, port forwards and
+						saved commands to another computer. Key file paths can be included, but
+						keys themselves never are: each computer keeps its own.
 					</p>
 					<label class="checkbox">
 						<input
@@ -442,7 +450,7 @@ async function closeImport(): Promise<void> {
 					</ul>
 
 					<fieldset class="notes-io__mode">
-						<legend>Tags and port forwards already on these hosts</legend>
+						<legend>Tags, forwards and commands already on these hosts</legend>
 						<label class="checkbox">
 							<input
 								v-model="listMode"
@@ -495,6 +503,30 @@ async function closeImport(): Promise<void> {
 						SSH keys in settings, then add it to those servers from a computer that can
 						already sign in.
 					</p>
+				</template>
+
+				<template v-if="offeredCommands.length > 0">
+					<h3>Saved commands in this file</h3>
+					<p class="muted small">
+						These run on your hosts when clicked. Tick only the ones you recognise; the
+						rest are left out.
+					</p>
+					<ul class="notes-io__list">
+						<li
+							v-for="offer in offeredCommands"
+							:key="`${offer.host} ${offer.index}`"
+						>
+							<label class="checkbox">
+								<input
+									v-model="approved"
+									type="checkbox"
+									:value="importPreview.commands.indexOf(offer)"
+								>
+								<span>{{ offer.host }} · {{ offer.label }}
+									<code class="command-text">{{ offer.command }}</code></span>
+							</label>
+						</li>
+					</ul>
 				</template>
 
 				<template v-if="importPreview.conflicting.length > 0">
