@@ -1,6 +1,7 @@
 mod commands;
 #[cfg(debug_assertions)]
 mod debug_port;
+mod doctor;
 mod history;
 mod hosts;
 mod keys;
@@ -92,6 +93,7 @@ pub fn run() {
 			commands::delete_host,
 			commands::set_favourite,
 			commands::check_status,
+			commands::diagnose_host,
 			commands::get_history,
 			commands::clear_history,
 			commands::get_settings,

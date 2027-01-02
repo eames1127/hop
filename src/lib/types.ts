@@ -65,6 +65,7 @@ export interface ResolvedHost {
 	user: string | null;
 	port: number;
 	proxyJump: string | null;
+	usesProxyCommand: boolean;
 	identityFiles: string[];
 }
 
@@ -87,6 +88,21 @@ export interface HostStatus {
 	state: Reachability;
 	detail: string | null;
 	latencyMs: number | null;
+}
+
+export type DiagnosisOutcome = "passed" | "warning" | "failed" | "skipped";
+
+export interface DiagnosisStep {
+	title: string;
+	outcome: DiagnosisOutcome;
+	message: string;
+}
+
+export interface Diagnosis {
+	steps: DiagnosisStep[];
+	// Offered for the user to copy; Hop never runs it.
+	fixCommand: string | null;
+	output: string | null;
 }
 
 export type Theme = "system" | "light" | "dark";

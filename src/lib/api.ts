@@ -5,6 +5,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
 	AuthoriseResult,
 	CommandChoice,
+	Diagnosis,
 	ExportSelection,
 	HistoryEntry,
 	HostDetail,
@@ -52,6 +53,10 @@ export function setFavourite(name: string, favourite: boolean): Promise<HostList
 
 export function checkStatus(names: string[]): Promise<HostStatus[]> {
 	return invoke("check_status", { names });
+}
+
+export function diagnoseHost(name: string): Promise<Diagnosis> {
+	return invoke("diagnose_host", { name });
 }
 
 export function getHistory(name: string | null, days: number): Promise<HistoryEntry[]> {

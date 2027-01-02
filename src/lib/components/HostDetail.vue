@@ -5,6 +5,7 @@ import { errorMessage, hostDetail } from "../api";
 import { relativeTime } from "../time";
 import { findTunnel, forwardName, tunnelTitle } from "../tunnels";
 import type { Host, HostDetail, HostStatus, TunnelView } from "../types";
+import DoctorReport from "./DoctorReport.vue";
 import HistoryChart from "./HistoryChart.vue";
 
 const props = defineProps<{
@@ -130,6 +131,11 @@ watch(
 			>
 				Check now
 			</button>
+			<DoctorReport
+				v-if="host.editable"
+				:key="host.name"
+				:name="host.name"
+			/>
 		</section>
 
 		<section class="detail__section">
