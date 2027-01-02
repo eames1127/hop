@@ -1,10 +1,12 @@
 mod commands;
 #[cfg(debug_assertions)]
 mod debug_port;
+mod doctor;
 mod history;
 mod hosts;
 mod keys;
 mod platform;
+mod saved_commands;
 mod settings;
 mod status;
 mod tray;
@@ -86,10 +88,12 @@ pub fn run() {
 			commands::list_hosts,
 			commands::host_detail,
 			commands::connect,
+			commands::run_command,
 			commands::save_host,
 			commands::delete_host,
 			commands::set_favourite,
 			commands::check_status,
+			commands::diagnose_host,
 			commands::get_history,
 			commands::clear_history,
 			commands::get_settings,

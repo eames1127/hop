@@ -79,6 +79,10 @@ impl HostInput {
 			return Err(EditError::InvalidField("port forward"));
 		}
 
+		if !self.meta.commands.iter().all(|saved| saved.is_valid()) {
+			return Err(EditError::InvalidField("saved command"));
+		}
+
 		Ok(())
 	}
 

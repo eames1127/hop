@@ -5,6 +5,7 @@ import { errorMessage, hostDetail } from "../api";
 import { relativeTime } from "../time";
 import { findTunnel, forwardName, tunnelTitle } from "../tunnels";
 import type { Host, HostDetail, HostStatus, TunnelView } from "../types";
+import DoctorReport from "./DoctorReport.vue";
 import HistoryChart from "./HistoryChart.vue";
 
 const props = defineProps<{
@@ -20,6 +21,7 @@ const emit = defineEmits<{
 	delete: [];
 	connect: [forward: number | null];
 	tunnel: [forward: number];
+	run: [command: number];
 	check: [];
 }>();
 
@@ -129,6 +131,11 @@ watch(
 			>
 				Check now
 			</button>
+			<DoctorReport
+				v-if="host.editable"
+				:key="host.name"
+				:name="host.name"
+			/>
 		</section>
 
 		<section class="detail__section">
@@ -229,6 +236,27 @@ watch(
 			<p class="muted small">
 				Click a forward to run it in the background; click again to stop it.
 			</p>
+		</section>
+
+		<section
+			v-if="host.editable && host.meta.commands.length > 0"
+			class="detail__section"
+		>
+			<h3>Saved commands</h3>
+			<ul class="plain-list">
+				<li
+					v-for="(saved, index) in host.meta.commands"
+					:key="index"
+				>
+					<button
+						class="button button--small"
+						@click="emit('run', index)"
+					>
+						{{ saved.label }}
+					</button>
+					<code class="command-text">{{ saved.command }}</code>
+				</li>
+			</ul>
 		</section>
 
 		<section

@@ -1,7 +1,7 @@
 // Mirrors the checks in crates/sshconf so the form can explain problems before saving.
 // The Rust side checks again; this is only for friendlier messages.
 
-import type { Forward } from "./types";
+import type { Forward, SavedCommand } from "./types";
 
 export const HOST_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 
@@ -16,6 +16,7 @@ export interface HostForm {
 	tags: string;
 	favourite: boolean;
 	forwards: string;
+	commands: string;
 }
 
 export type FormErrors = Partial<Record<keyof HostForm, string>>;
@@ -77,6 +78,47 @@ function isPort(value: number): boolean {
 	return Number.isInteger(value) && value >= 1 && value <= 65535;
 }
 
+const MAX_COMMAND_LABEL_CHARS = 100;
+const MAX_COMMAND_CHARS = 1000;
+
+// Control characters and direction overrides could make a command read unlike how it runs.
+const HIDDEN_CHARACTERS = /[\p{Cc}\u2028-\u202e\u2066-\u2069]/u;
+
+// One command per line: `Label | command`. The label ends at the first `|`.
+export function parseCommands(text: string): SavedCommand[] | null {
+	const commands: SavedCommand[] = [];
+	const lines = text
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0);
+	for (const line of lines) {
+		const split = line.indexOf("|");
+		const label = line.slice(0, split).trim();
+		const command = line.slice(split + 1).trim();
+		if (
+			split < 0
+			|| label === ""
+			|| command === ""
+			|| command.startsWith("-")
+			|| [...label].length > MAX_COMMAND_LABEL_CHARS
+			|| [...command].length > MAX_COMMAND_CHARS
+			|| HIDDEN_CHARACTERS.test(label + command)
+		) {
+			return null;
+		}
+
+		commands.push({ label, command });
+	}
+
+	return commands;
+}
+
+export function formatCommands(commands: SavedCommand[]): string {
+	return commands
+		.map(({ label, command }) => `${label} | ${command}`)
+		.join("\n");
+}
+
 // The text box has no room for the flag, so it is kept per local port and put back on save;
 // a local port can only be forwarded once, which makes it a stable key while the text changes.
 export function withAutoStart(forwards: Forward[], ports: number[]): Forward[] {
@@ -124,6 +166,11 @@ export function validateForm(form: HostForm): FormErrors {
 	if (parseForwards(form.forwards) === null) {
 		errors.forwards = "Write each forward as local:host:remote, "
 			+ "for example 5001:localhost:5001.";
+	}
+
+	if (parseCommands(form.commands) === null) {
+		errors.commands = "Write each command as Label | command, for example Disk space | df -h. "
+			+ "A command cannot start with a dash.";
 	}
 
 	return errors;

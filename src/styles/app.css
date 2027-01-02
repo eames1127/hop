@@ -593,6 +593,12 @@ code {
 	gap: 6px;
 }
 
+.command-text {
+	display: block;
+	min-width: 0;
+	white-space: pre-wrap;
+}
+
 .history-chart {
 	margin: 0;
 }
@@ -783,4 +789,73 @@ code {
 	background: var(--bg);
 	overflow-x: auto;
 	white-space: pre;
+}
+
+.doctor__open {
+	display: block;
+	margin-top: 8px;
+}
+
+.doctor {
+	max-height: calc(100vh - 80px);
+}
+
+.doctor__body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 0;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+}
+
+.doctor__body > * {
+	flex-shrink: 0;
+}
+
+.doctor h2,
+.doctor p {
+	margin: 0;
+}
+
+.doctor__steps {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.doctor__step {
+	display: flex;
+	flex-direction: column;
+	padding-left: 8px;
+	border-left: 3px solid var(--line);
+}
+
+.doctor__step--passed {
+	border-left-color: var(--good);
+}
+
+.doctor__step--warning {
+	border-left-color: var(--warn);
+}
+
+.doctor__step--failed {
+	border-left-color: var(--bad);
+}
+
+.doctor__fix {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.doctor__output {
+	max-height: 40vh;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }

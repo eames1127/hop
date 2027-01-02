@@ -10,6 +10,8 @@ pub struct HostMeta {
 	pub tags: Vec<String>,
 	pub favourite: bool,
 	pub forwards: Vec<Forward>,
+	#[serde(default)]
+	pub commands: Vec<SavedCommand>,
 	pub added: Option<String>,
 }
 
@@ -100,6 +102,48 @@ fn split_auto_start(label: &str) -> (bool, &str) {
 	}
 }
 
+pub const MAX_COMMAND_LABEL_CHARS: usize = 100;
+pub const MAX_COMMAND_CHARS: usize = 1000;
+
+/// A command to run on the host, written as `# cmd: Logs | docker logs -f app`. The label ends at
+/// the first `|`, so the command itself may use pipes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedCommand {
+	pub label: String,
+	pub command: String,
+}
+
+impl SavedCommand {
+	pub fn parse(text: &str) -> Option<SavedCommand> {
+		let (label, command) = text.split_once('|')?;
+		let saved = SavedCommand {
+			label: label.trim().to_string(),
+			command: command.trim().to_string(),
+		};
+		saved.is_valid().then_some(saved)
+	}
+
+	/// A leading `-` is refused because `ssh` would read it as one of its own options, some of
+	/// which run programs on this computer.
+	pub fn is_valid(&self) -> bool {
+		is_command_text(&self.label, MAX_COMMAND_LABEL_CHARS)
+			&& !self.label.contains('|')
+			&& is_command_text(&self.command, MAX_COMMAND_CHARS)
+			&& !self.command.starts_with('-')
+	}
+}
+
+/// One trimmed line, without characters that could make it read differently from how it runs.
+fn is_command_text(text: &str, max_chars: usize) -> bool {
+	let hidden =
+		|c: char| c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+	!text.is_empty()
+		&& text == text.trim()
+		&& text.chars().count() <= max_chars
+		&& !text.contains(hidden)
+}
+
 /// Reads one comment line as a Hop note and applies it. Returns false for ordinary comments.
 pub(crate) fn apply_meta_line(meta: &mut HostMeta, line: &str) -> bool {
 	let Some((key, value)) = split_meta_line(line)
@@ -121,6 +165,10 @@ pub(crate) fn apply_meta_line(meta: &mut HostMeta, line: &str) -> bool {
 			Some(forward) => meta.forwards.push(forward),
 			None => return false,
 		},
+		"cmd" => match SavedCommand::parse(value) {
+			Some(command) => meta.commands.push(command),
+			None => return false,
+		},
 		"added" => {
 			meta.added = non_empty(value);
 		}
@@ -131,14 +179,19 @@ pub(crate) fn apply_meta_line(meta: &mut HostMeta, line: &str) -> bool {
 }
 
 pub(crate) fn is_meta_line(line: &str) -> bool {
-	split_meta_line(line).is_some()
+	match split_meta_line(line) {
+		// `cmd:` is an ordinary enough comment that one Hop cannot read must survive a save.
+		Some(("cmd", value)) => SavedCommand::parse(value).is_some(),
+		Some(_) => true,
+		None => false,
+	}
 }
 
 fn split_meta_line(line: &str) -> Option<(&str, &str)> {
 	let comment = line.trim().strip_prefix('#')?.trim_start();
 	let (key, value) = comment.split_once(':')?;
 	let key = key.trim();
-	if !matches!(key, "desc" | "tags" | "fav" | "forward" | "added") {
+	if !matches!(key, "desc" | "tags" | "fav" | "forward" | "cmd" | "added") {
 		return None;
 	}
 
@@ -189,6 +242,10 @@ pub(crate) fn render_meta(meta: &HostMeta) -> Vec<String> {
 
 	for forward in &meta.forwards {
 		lines.push(format!("# forward: {}", forward.to_comment_value()));
+	}
+
+	for saved in &meta.commands {
+		lines.push(format!("# cmd: {} | {}", saved.label, saved.command));
 	}
 
 	if let Some(added) = meta.added.as_deref().map(single_line) {
@@ -252,6 +309,43 @@ mod tests {
 		let forward = Forward::parse("5001:localhost:5001 [auto]matic").unwrap();
 		assert!(!forward.auto_start);
 		assert_eq!(forward.label, "[auto]matic");
+	}
+
+	#[test]
+	fn reads_and_renders_commands() {
+		let mut meta = HostMeta::default();
+		assert!(apply_meta_line(
+			&mut meta,
+			"# cmd: Errors | journalctl -p err | tail"
+		));
+		assert_eq!(meta.commands[0].label, "Errors");
+		assert_eq!(meta.commands[0].command, "journalctl -p err | tail");
+		assert_eq!(
+			render_meta(&meta),
+			vec!["# cmd: Errors | journalctl -p err | tail"]
+		);
+	}
+
+	#[test]
+	fn refuses_bad_commands() {
+		for text in [
+			"no separator",
+			"| df -h",
+			"Label |",
+			"Option | -oProxyCommand=calc",
+			"Hidden | echo \u{202e}olleh",
+			"Escape | echo \u{1b}[2J",
+		] {
+			assert!(SavedCommand::parse(text).is_none(), "{text}");
+		}
+		let long = format!("Long | {}", "x".repeat(MAX_COMMAND_CHARS + 1));
+		assert!(SavedCommand::parse(&long).is_none());
+	}
+
+	#[test]
+	fn unreadable_cmd_comments_are_not_notes() {
+		assert!(is_meta_line("# cmd: Disk | df -h"));
+		assert!(!is_meta_line("# cmd: run this by hand"));
 	}
 
 	#[test]
